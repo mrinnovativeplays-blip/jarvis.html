@@ -59,31 +59,30 @@ class AssistantEngine:
         if command.module == "system":
             return self._handle_system_command(command)
 
-        # Check safety
+        # Check safety for ALL actions (not just ones with path args)
         path = command.args.get("path") or command.args.get("source")
-        if path:
-            safety_check = self.safety.check_action(command.action, path)
-            if not safety_check["allowed"] and not safety_check.get("requires_confirmation"):
-                self.logger.log(
-                    command.action, command.module, command.raw_text,
-                    safety_check["reason"], success=False,
-                )
-                return {
-                    "success": False,
-                    "message": safety_check["reason"],
-                    "type": "safety_blocked",
-                }
-            if safety_check.get("requires_confirmation"):
-                self.logger.log(
-                    command.action, command.module, command.raw_text,
-                    "Requires confirmation", success=True,
-                )
-                return {
-                    "success": True,
-                    "message": safety_check["reason"],
-                    "type": "confirmation_required",
-                    "confirmation_id": safety_check.get("confirmation_id"),
-                }
+        safety_check = self.safety.check_action(command.action, path)
+        if not safety_check["allowed"] and not safety_check.get("requires_confirmation"):
+            self.logger.log(
+                command.action, command.module, command.raw_text,
+                safety_check["reason"], success=False,
+            )
+            return {
+                "success": False,
+                "message": safety_check["reason"],
+                "type": "safety_blocked",
+            }
+        if safety_check.get("requires_confirmation"):
+            self.logger.log(
+                command.action, command.module, command.raw_text,
+                "Requires confirmation", success=True,
+            )
+            return {
+                "success": True,
+                "message": safety_check["reason"],
+                "type": "confirmation_required",
+                "confirmation_id": safety_check.get("confirmation_id"),
+            }
 
         # Execute module action
         module = self._modules.get(command.module)
@@ -91,13 +90,22 @@ class AssistantEngine:
             try:
                 result = module.execute(command.action, command.args)
 
-                # Check if the module itself requires confirmation
+                # If a module returns requires_confirmation, register it
+                # through the safety manager to get a proper confirmation_id
                 if result.get("requires_confirmation"):
+                    conf_id = self.safety.request_confirmation(
+                        command.action,
+                        result.get("message", ""),
+                    )
                     self.logger.log(
                         command.action, command.module, command.raw_text,
                         result["message"], success=True,
                     )
-                    return {**result, "type": "confirmation_required"}
+                    return {
+                        **result,
+                        "type": "confirmation_required",
+                        "confirmation_id": conf_id,
+                    }
 
                 self.logger.log(
                     command.action, command.module, command.raw_text,

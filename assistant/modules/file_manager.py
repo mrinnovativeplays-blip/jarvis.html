@@ -38,6 +38,7 @@ class FileManagerModule:
         # Remove trailing "folder"
         if lower.endswith(" folder"):
             lower = lower[:-7]
+            cleaned = cleaned[:len(cleaned) - 7]
 
         if lower in self.KNOWN_FOLDERS:
             return self.KNOWN_FOLDERS[lower]
@@ -345,11 +346,12 @@ class FileManagerModule:
 
     @staticmethod
     def _human_size(size: int) -> str:
+        fsize = float(size)
         for unit in ["B", "KB", "MB", "GB", "TB"]:
-            if size < 1024:
-                return f"{size:.1f} {unit}"
-            size //= 1024
-        return f"{size:.1f} PB"
+            if fsize < 1024:
+                return f"{fsize:.1f} {unit}"
+            fsize /= 1024
+        return f"{fsize:.1f} PB"
 
     def execute(self, action: str, args: dict[str, Any]) -> dict[str, Any]:
         """Execute a file management action."""
